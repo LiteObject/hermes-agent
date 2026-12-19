@@ -1,0 +1,23 @@
+# Demo A2A agent for LiteLLM Agent Gateway testing.
+# Joins the litellm_default network so LiteLLM can reach it as
+# http://demo-a2a-agent:10001 and it can call LiteLLM at http://litellm:4000.
+# Usage: docker compose -f demo-a2a-agent/docker-compose.yml up -d --build
+services:
+  demo-a2a-agent:
+    build: .
+    container_name: demo-a2a-agent
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - PORT=10001
+      - AGENT_NAME=echo-agent
+      - AGENT_URL=http://demo-a2a-agent:10001
+      - LITELLM_BASE=http://litellm:4000
+      - DEMO_AGENT_MODEL=muse-spark-1.1
+    networks:
+      - litellm_default
+
+networks:
+  litellm_default:
+    external: true

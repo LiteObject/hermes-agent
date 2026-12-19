@@ -154,6 +154,39 @@ Conventions: `shared:*` for team-wide notes, `user:*` per-user, `agent:*`
 per-agent working memory. Entries are **not** auto-injected — fetch them and
 include them in the system prompt (or a Hermes skill) to take effect.
 
+## Talking to other agents (A2A via LiteLLM)
+
+LiteLLM's Agent Gateway (UI → Agentic → Agents) registers external
+[A2A](https://github.com/google/A2A) agents and invokes them through
+`POST /a2a/{agent_id}` (JSON-RPC) or as a chat model (`a2a/<agent-name>`).
+Hermes has no native A2A client, so it calls agents through LiteLLM using
+its own scoped key — via the `litellm-a2a-agents` skill
+(`~/.hermes/skills/devops/litellm-a2a-agents/`) or a model alias
+(`/model echo-agent` → `a2a/echo-agent` on the `litellm` provider).
+
+Prerequisites for a new agent:
+
+1. The agent serves an A2A agent card at `/.well-known/agent.json`.
+2. Register it: UI → Agentic → Agents → **Add New Agent**, or
+   `POST /v1/agents` with `agent_name` + `agent_card_params` (`url`,
+   `protocolVersion`).
+3. Allow the model on **both** the key and its team, or calls fail with
+   `403 key_model_access_denied` / `team_model_access_denied`:
+   `models: ["muse-spark-1.1", "a2a/<agent-name>"]`.
+
+Demo agent (`demo-a2a-agent/`, stdlib-only Python A2A 0.3 server answering
+via `muse-spark-1.1`):
+
+```powershell
+Copy-Item demo-a2a-agent/.env.example demo-a2a-agent/.env   # fill DEMO_AGENT_API_KEY
+docker compose -f demo-a2a-agent/docker-compose.yml up -d --build
+# then ask Hermes: "Use the litellm-a2a-agents skill: ask echo-agent who it is"
+```
+
+> Hermes itself does not serve A2A, so other agents cannot call Hermes
+> through the gateway without a custom adapter in front of Hermes'
+> `api_server`. Hermes-to-Hermes messaging is built in via `hermes peer dm`.
+
 ## Notes
 
 - **Auxiliary tasks** (compression, titles, vision) default to the main model,

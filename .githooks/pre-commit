@@ -9,11 +9,14 @@ fail=0
 for f in $(git diff --cached --name-only --diff-filter=ACM); do
   case "$f" in
     .env|.env.*|*/.env|*/.env.*|auth.json|*/auth.json|config.yaml|*/config.yaml|*.db|*.db-wal|*.db-shm|webapp-password.txt|*/webapp-password.txt)
-      # .env.example is the only allowed env file.
-      if [ "$f" != ".env.example" ]; then
-        echo "pre-commit: BLOCKED secret file staged: $f" >&2
-        fail=1
-      fi
+      # .env.example (at any depth) is the only allowed env file.
+      case "$f" in
+        .env.example|*/.env.example) ;;
+        *)
+          echo "pre-commit: BLOCKED secret file staged: $f" >&2
+          fail=1
+          ;;
+      esac
       ;;
   esac
 done
