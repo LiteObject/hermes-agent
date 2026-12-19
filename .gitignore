@@ -1,0 +1,25 @@
+# Secrets — never commit API keys (LiteLLM virtual key, META_API_KEY, …)
+.env
+.env.*
+!.env.example
+
+# Hermes state lives in ~/.hermes (mounted at /opt/data); ignore if copied in
+.hermes/
+config.yaml
+auth.json
+*.db
+*.db-wal
+*.db-shm
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*~
+
+# Logs / temp
+*.log
+tmp/
+temp/

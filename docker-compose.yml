@@ -1,0 +1,30 @@
+services:
+  hermes-agent:
+    image: nousresearch/hermes-agent:latest
+    container_name: hermes-agent
+    stdin_open: true
+    tty: true
+    # Hermes Webapp (browser UI) — gateway binds 0.0.0.0:9120 in-container;
+    # published on host loopback only. Requires sign-in (see README.md).
+    ports:
+      - "127.0.0.1:9120:9120"
+    # Persists config.yaml, API keys, and sessions. The image sets
+    # HERMES_HOME=/opt/data, so mount there (not /root/.hermes).
+    volumes:
+      - ${HOME:-${USERPROFILE}}/.hermes:/opt/data
+    environment:
+      # LLM calls route through the local LiteLLM proxy (see config.yaml in
+      # ~/.hermes). LITELLM_API_KEY is a LiteLLM virtual key (or master key);
+      # META_API_KEY is only needed if you bypass LiteLLM and call Meta direct.
+      - LITELLM_API_KEY=${LITELLM_API_KEY:-}
+      - META_API_KEY=${META_API_KEY:-}
+      # - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      # - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+    # Reach LiteLLM on the host (published as 127.0.0.1:4000) from inside
+    # this container. Alternative: join the litellm_default network and use
+    # http://litellm:4000/v1 — see README.md.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # Optional: override entrypoint/command if running a specific subcommand
+    # command: ["hermes"]
+    restart: unless-stopped

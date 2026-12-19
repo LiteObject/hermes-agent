@@ -1,0 +1,149 @@
+# Hermes Agent via LiteLLM
+
+Local deployment of [Hermes Agent](https://github.com/NousResearch/hermes-agent)
+(`nousresearch/hermes-agent:latest`) with all LLM calls routed through a local
+[LiteLLM](https://docs.litellm.ai/) proxy instead of calling providers directly.
+
+> This repo contains only the deployment files (`docker-compose.yml`, this
+> README). Hermes itself runs from the published Docker image; its state
+> (`config.yaml`, keys, sessions) persists in `~/.hermes` on the host.
+
+## How it works
+
+```
+Hermes (container) ──► http://host.docker.internal:4000/v1 ──► LiteLLM ──► Meta API
+                     (OpenAI-compatible, provider: custom)     (meta/muse-spark-1.1)
+```
+
+Hermes treats LiteLLM as a generic OpenAI-compatible `custom` endpoint.
+LiteLLM translates to the upstream provider (Meta Muse Spark here).
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `docker-compose.yml` | Hermes container: `~/.hermes` → `/opt/data`, Webapp on `127.0.0.1:9120`, `host.docker.internal` for LiteLLM |
+| `.env` (gitignored) | `LITELLM_API_KEY`, `META_API_KEY` — copy from `.env.example` |
+| `~/.hermes/config.yaml` (host, not in repo) | `model.provider: custom`, `base_url: http://host.docker.internal:4000/v1`, `api_key: ${LITELLM_API_KEY}` |
+| `LiteLLM/litellm_config.yaml` (sibling repo) | `muse-spark-1.1` → `meta/muse-spark-1.1` using `META_API_KEY` |
+
+## Prerequisites
+
+- Docker with Compose v2
+- A running LiteLLM proxy on `http://localhost:4000` (UI: http://localhost:4000/ui/)
+  with a `muse-spark-1.1` model configured, e.g. in `litellm_config.yaml`:
+
+  ```yaml
+  model_list:
+    - model_name: muse-spark-1.1
+      litellm_params:
+        model: meta/muse-spark-1.1
+        api_key: os.environ/META_API_KEY
+  ```
+
+  Models added in the LiteLLM UI (stored in DB, `STORE_MODEL_IN_DB=True`) also
+  work — just use that `model_name` in `~/.hermes/config.yaml`.
+
+## Setup
+
+### 1. Configure `.env`
+
+```powershell
+Copy-Item .env.example .env   # then fill in real values
+```
+
+```dotenv
+LITELLM_API_KEY=<scoped virtual key, see below>
+META_API_KEY=<only needed for direct Meta calls, not via LiteLLM>
+```
+
+### 2. Create the scoped LiteLLM virtual key
+
+Hermes uses a **scoped virtual key** named `hermes-agent`, not the master key:
+
+- `models: ["muse-spark-1.1"]` only — other models return `403 key_model_access_denied`
+- `max_budget: $10` per `30d`, `rpm_limit: 60`, `tpm_limit: 200000`
+
+Create it in the UI (http://localhost:4000/ui/ → API Keys) or via API:
+
+```powershell
+$body = @{ key_alias = "hermes-agent"; models = @("muse-spark-1.1"); max_budget = 10; budget_duration = "30d"; rpm_limit = 60; tpm_limit = 200000 } | ConvertTo-Json
+curl.exe -s -X POST http://localhost:4000/key/generate -H "Authorization: Bearer <LITELLM_MASTER_KEY>" -H "Content-Type: application/json" -d $body
+```
+
+Put the returned key in `.env` as `LITELLM_API_KEY`. Do **not** use
+`LITELLM_MASTER_KEY` here — it grants full admin access. Rotate/revoke in the
+UI, then update Hermes with:
+
+```powershell
+docker compose exec hermes-agent hermes config set LITELLM_API_KEY <new-key>
+```
+
+### 3. Configure Hermes (`~/.hermes/config.yaml`)
+
+```yaml
+model:
+  default: muse-spark-1.1
+  provider: custom
+  base_url: http://host.docker.internal:4000/v1
+  api_key: ${LITELLM_API_KEY}
+
+providers:
+  litellm:
+    api: http://host.docker.internal:4000/v1
+    key_env: LITELLM_API_KEY
+    transport: chat_completions
+    default_model: muse-spark-1.1
+```
+
+> The image sets `HERMES_HOME=/opt/data`, so `~/.hermes` must mount there
+> (not `/root/.hermes`) — already handled in `docker-compose.yml`.
+
+### 4. Start Hermes
+
+```powershell
+docker compose up -d
+docker compose exec hermes-agent hermes doctor
+docker compose exec hermes-agent hermes chat -q "Say hello in one sentence"
+```
+
+Inside the chat you can switch models with `/model custom:litellm:<model>`
+or `/model custom:<model>`.
+
+## Browser UI (Webapp)
+
+Enable the gateway Webapp (binds `0.0.0.0:9120` in-container, published as
+`127.0.0.1:9120` on the host):
+
+```powershell
+docker compose exec hermes-agent hermes webapp password --username admin --password-stdin
+docker compose exec hermes-agent hermes webapp --host 0.0.0.0 --port 9120 --no-open
+```
+
+- **Open:** http://localhost:9120 — redirects to `/login` (sign-in required
+  because the in-container bind is non-loopback)
+- **Status:** `docker compose exec hermes-agent hermes webapp --status`
+- **One-use link instead of password:** `hermes webapp --host 0.0.0.0 --port 9120 --no-open`
+
+Terminal UI alternative: `docker compose exec -it hermes-agent hermes`
+(add `--tui` for the newer TUI).
+
+## Notes
+
+- **Auxiliary tasks** (compression, titles, vision) default to the main model,
+  so they also go through LiteLLM. Pin cheaper ones under `auxiliary:` in
+  `config.yaml` if desired.
+- **Alternative networking:** join the `litellm_default` Docker network and use
+  `http://litellm:4000/v1` instead of `host.docker.internal`. The host-gateway
+  approach above needs no network changes and works from any container.
+- **Native Hermes install (no Docker):** use `http://localhost:4000/v1` as
+  `base_url` in `~/.hermes/config.yaml` instead of `host.docker.internal`.
+- **Adding more providers:** add entries to LiteLLM `model_list` (or via UI),
+  then reference them by `model_name` in Hermes — no Hermes restart needed
+  beyond a new session.
+
+## Upstream
+
+- Hermes Agent: https://github.com/NousResearch/hermes-agent ·
+  Docs: https://hermesagent.com/docs/
+- LiteLLM: https://docs.litellm.ai/
