@@ -63,16 +63,24 @@ Hermes uses a **scoped virtual key** named `hermes-agent`, not the master key:
 
 - `models: ["muse-spark-1.1"]` only — other models return `403 key_model_access_denied`
 - `max_budget: $10` per `30d`, `rpm_limit: 60`, `tpm_limit: 200000`
+- Owned by user `hermes-agent` on team `agents` (enables shared Memory, below)
 
-Create it in the UI (http://localhost:4000/ui/ → API Keys) or via API:
+Create the team/user/key in the UI (http://localhost:4000/ui/ → Teams,
+Internal Users, API Keys) or via API:
 
 ```powershell
-$body = @{ key_alias = "hermes-agent"; models = @("muse-spark-1.1"); max_budget = 10; budget_duration = "30d"; rpm_limit = 60; tpm_limit = 200000 } | ConvertTo-Json
-curl.exe -s -X POST http://localhost:4000/key/generate -H "Authorization: Bearer <LITELLM_MASTER_KEY>" -H "Content-Type: application/json" -d $body
+$mk = "<LITELLM_MASTER_KEY>"
+curl.exe -s -X POST http://localhost:4000/team/new -H "Authorization: Bearer $mk" -H "Content-Type: application/json" -d '{"team_alias":"agents","team_id":"agents","models":["muse-spark-1.1"],"max_budget":50,"budget_duration":"30d"}'
+curl.exe -s -X POST http://localhost:4000/user/new -H "Authorization: Bearer $mk" -H "Content-Type: application/json" -d '{"user_id":"hermes-agent","user_email":"hermes-agent@localhost","user_role":"proxy_admin","team_id":"agents","teams":["agents"],"models":["muse-spark-1.1"],"max_budget":10,"budget_duration":"30d","auto_create_key":false}'
+$body = @{ key_alias = "hermes-agent"; user_id = "hermes-agent"; team_id = "agents"; models = @("muse-spark-1.1"); max_budget = 10; budget_duration = "30d"; rpm_limit = 60; tpm_limit = 200000 } | ConvertTo-Json
+curl.exe -s -X POST http://localhost:4000/key/generate -H "Authorization: Bearer $mk" -H "Content-Type: application/json" -d $body
 ```
 
-Put the returned key in `.env` as `LITELLM_API_KEY`. Do **not** use
-`LITELLM_MASTER_KEY` here — it grants full admin access. Rotate/revoke in the
+> The user must be `proxy_admin` — this build rejects `internal_user` on
+> `/v1/memory` with `401`. The key itself stays model/budget-scoped; do not
+> hand Hermes the master key.
+
+Put the returned key in `.env` as `LITELLM_API_KEY`. Rotate/revoke in the
 UI, then update Hermes with:
 
 ```powershell
@@ -127,6 +135,24 @@ docker compose exec hermes-agent hermes webapp --host 0.0.0.0 --port 9120 --no-o
 
 Terminal UI alternative: `docker compose exec -it hermes-agent hermes`
 (add `--tui` for the newer TUI).
+
+## Shared memory between agents
+
+LiteLLM's Memory store (`/v1/memory`, UI → Agentic → Memory, Postgres-backed)
+lets agents on the same team share key-value entries. Hermes' key is owned by
+user `hermes-agent` on team `agents`, so any other agent key on that team/user
+can read/write the same entries:
+
+```powershell
+# Write / read / list (from any agent with a team-scoped key)
+curl.exe -s -X POST http://localhost:4000/v1/memory -H "Authorization: Bearer $LITELLM_API_KEY" -H "Content-Type: application/json" -d '{"key":"shared:playbook","value":"Deploy via docker compose up -d"}'
+curl.exe -s http://localhost:4000/v1/memory/shared:playbook -H "Authorization: Bearer $LITELLM_API_KEY"
+curl.exe -s "http://localhost:4000/v1/memory?key_prefix=shared:" -H "Authorization: Bearer $LITELLM_API_KEY"
+```
+
+Conventions: `shared:*` for team-wide notes, `user:*` per-user, `agent:*`
+per-agent working memory. Entries are **not** auto-injected — fetch them and
+include them in the system prompt (or a Hermes skill) to take effect.
 
 ## Notes
 
