@@ -142,6 +142,33 @@ Terminal UI alternative: `docker compose exec -it hermes-agent hermes`
   then reference them by `model_name` in Hermes — no Hermes restart needed
   beyond a new session.
 
+## Secret protection
+
+`.gitignore` stops accidental commits, but `git add -f .env` overrides it.
+Three layers prevent that:
+
+1. **Local pre-commit hook** (`.githooks/pre-commit`) — blocks staged secret
+   files (`.env*`, `auth.json`, `config.yaml`, `*.db*`, `webapp-password.txt`)
+   and real key material in the diff, even if force-added. Install once per
+   clone:
+
+   ```powershell
+   git config core.hooksPath .githooks
+   ```
+
+   Deliberate bypass only: `git commit --no-verify` (auditable in history).
+
+2. **CI secret scan** (`.github/workflows/secret-scan.yml`) — fails push/PR
+   checks if a secret file or real key ever lands on a branch, even if the
+   local hook was bypassed. Make it required under
+   **Settings → Branches → Require status checks → `secret-scan`** so it
+   cannot be merged around.
+
+3. **GitHub secret scanning + push protection** (enable in repo settings) —
+   blocks pushes containing recognized provider keys server-side. If a secret
+   ever lands, **rotate it immediately** — deleting the file does not remove
+   it from history.
+
 ## Upstream
 
 - Hermes Agent: https://github.com/NousResearch/hermes-agent ·
