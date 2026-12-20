@@ -187,6 +187,41 @@ docker compose -f demo-a2a-agent/docker-compose.yml up -d --build
 > through the gateway without a custom adapter in front of Hermes'
 > `api_server`. Hermes-to-Hermes messaging is built in via `hermes peer dm`.
 
+## Local model (Unsloth GGUF via llama-server)
+
+A locally served GGUF model can be used as an additional Hermes model through
+the same LiteLLM proxy — no Hermes changes needed, just another `model_list`
+entry. Example: Unsloth Studio's `llama-server` serving
+`Muse-Glimmer-1.5-30B-GGUF` (IQ2_XXS) on the host at
+`http://127.0.0.1:64454/v1` (OpenAI-compatible, `--api-key-file` auth,
+`--jinja` chat template). LiteLLM reaches it via `host.docker.internal`:
+
+```yaml
+# LiteLLM/litellm_config.yaml
+- model_name: muse-glimmer-local
+  litellm_params:
+    model: openai/unsloth/Muse-Glimmer-1.5-30B-GGUF
+    api_base: http://host.docker.internal:64454/v1
+    api_key: os.environ/LLAMA_SERVER_API_KEY   # llama-server key, in LiteLLM .env
+```
+
+Allow `muse-glimmer-local` on the Hermes key **and** team `agents`
+(`POST /key/update`, `POST /team/update`), restart LiteLLM, then switch per
+session — the default stays `muse-spark-1.1`:
+
+```powershell
+docker compose exec hermes-agent hermes chat -q "..." --provider custom:litellm -m muse-glimmer-local
+# or in an interactive session:  /model custom:litellm:muse-glimmer-local
+```
+
+Verified: plain chat and tool calls (terminal tool execution) work through
+this path. Caveats: the local server must be running (Unsloth Studio) and its
+port/key are machine-specific; a 30B IQ2_XXS quant is noticeably weaker at
+long multi-step tool chains than Muse Spark — good for offline/private
+tasks, keep the cloud model as default for heavy agent work. To make the
+local model the default instead, set `model.default: muse-glimmer-local` in
+`~/.hermes/config.yaml`.
+
 ## Notes
 
 - **Auxiliary tasks** (compression, titles, vision) default to the main model,
