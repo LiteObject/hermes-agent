@@ -12,11 +12,11 @@ Local deployment of [Hermes Agent](https://github.com/NousResearch/hermes-agent)
 
 ```
 Hermes (container) ──► http://host.docker.internal:4000/v1 ──► LiteLLM ──► Meta API
-                     (OpenAI-compatible, provider: custom)     (meta/muse-spark-1.1)
+                     (OpenAI-compatible, provider: custom)     (meta/muse-ember-1.1)
 ```
 
 Hermes treats LiteLLM as a generic OpenAI-compatible `custom` endpoint.
-LiteLLM translates to the upstream provider (Meta Muse Spark here).
+LiteLLM translates to the upstream provider (Meta Muse Ember here).
 
 ## Files
 
@@ -25,19 +25,19 @@ LiteLLM translates to the upstream provider (Meta Muse Spark here).
 | `docker-compose.yml` | Hermes container: `~/.hermes` → `/opt/data`, Webapp on `127.0.0.1:9120`, `host.docker.internal` for LiteLLM |
 | `.env` (gitignored) | `LITELLM_API_KEY`, `META_API_KEY` — copy from `.env.example` |
 | `~/.hermes/config.yaml` (host, not in repo) | `model.provider: custom`, `base_url: http://host.docker.internal:4000/v1`, `api_key: ${LITELLM_API_KEY}` |
-| `LiteLLM/litellm_config.yaml` (sibling repo) | `muse-spark-1.1` → `meta/muse-spark-1.1` using `META_API_KEY` |
+| `LiteLLM/litellm_config.yaml` (sibling repo) | `muse-ember-1.1` → `meta/muse-ember-1.1` using `META_API_KEY` |
 
 ## Prerequisites
 
 - Docker with Compose v2
 - A running LiteLLM proxy on `http://localhost:4000` (UI: http://localhost:4000/ui/)
-  with a `muse-spark-1.1` model configured, e.g. in `litellm_config.yaml`:
+  with a `muse-ember-1.1` model configured, e.g. in `litellm_config.yaml`:
 
   ```yaml
   model_list:
-    - model_name: muse-spark-1.1
+    - model_name: muse-ember-1.1
       litellm_params:
-        model: meta/muse-spark-1.1
+        model: meta/muse-ember-1.1
         api_key: os.environ/META_API_KEY
   ```
 
@@ -61,7 +61,7 @@ META_API_KEY=<only needed for direct Meta calls, not via LiteLLM>
 
 Hermes uses a **scoped virtual key** named `hermes-agent`, not the master key:
 
-- `models: ["muse-spark-1.1"]` only — other models return `403 key_model_access_denied`
+- `models: ["muse-ember-1.1"]` only — other models return `403 key_model_access_denied`
 - `max_budget: $10` per `30d`, `rpm_limit: 60`, `tpm_limit: 200000`
 - Owned by user `hermes-agent` on team `agents` (enables shared Memory, below)
 
@@ -70,9 +70,9 @@ Internal Users, API Keys) or via API:
 
 ```powershell
 $mk = "<LITELLM_MASTER_KEY>"
-curl.exe -s -X POST http://localhost:4000/team/new -H "Authorization: Bearer $mk" -H "Content-Type: application/json" -d '{"team_alias":"agents","team_id":"agents","models":["muse-spark-1.1"],"max_budget":50,"budget_duration":"30d"}'
-curl.exe -s -X POST http://localhost:4000/user/new -H "Authorization: Bearer $mk" -H "Content-Type: application/json" -d '{"user_id":"hermes-agent","user_email":"hermes-agent@localhost","user_role":"proxy_admin","team_id":"agents","teams":["agents"],"models":["muse-spark-1.1"],"max_budget":10,"budget_duration":"30d","auto_create_key":false}'
-$body = @{ key_alias = "hermes-agent"; user_id = "hermes-agent"; team_id = "agents"; models = @("muse-spark-1.1"); max_budget = 10; budget_duration = "30d"; rpm_limit = 60; tpm_limit = 200000 } | ConvertTo-Json
+curl.exe -s -X POST http://localhost:4000/team/new -H "Authorization: Bearer $mk" -H "Content-Type: application/json" -d '{"team_alias":"agents","team_id":"agents","models":["muse-ember-1.1"],"max_budget":50,"budget_duration":"30d"}'
+curl.exe -s -X POST http://localhost:4000/user/new -H "Authorization: Bearer $mk" -H "Content-Type: application/json" -d '{"user_id":"hermes-agent","user_email":"hermes-agent@localhost","user_role":"proxy_admin","team_id":"agents","teams":["agents"],"models":["muse-ember-1.1"],"max_budget":10,"budget_duration":"30d","auto_create_key":false}'
+$body = @{ key_alias = "hermes-agent"; user_id = "hermes-agent"; team_id = "agents"; models = @("muse-ember-1.1"); max_budget = 10; budget_duration = "30d"; rpm_limit = 60; tpm_limit = 200000 } | ConvertTo-Json
 curl.exe -s -X POST http://localhost:4000/key/generate -H "Authorization: Bearer $mk" -H "Content-Type: application/json" -d $body
 ```
 
@@ -91,7 +91,7 @@ docker compose exec hermes-agent hermes config set LITELLM_API_KEY <new-key>
 
 ```yaml
 model:
-  default: muse-spark-1.1
+  default: muse-ember-1.1
   provider: custom
   base_url: http://host.docker.internal:4000/v1
   api_key: ${LITELLM_API_KEY}
@@ -101,7 +101,7 @@ providers:
     api: http://host.docker.internal:4000/v1
     key_env: LITELLM_API_KEY
     transport: chat_completions
-    default_model: muse-spark-1.1
+    default_model: muse-ember-1.1
 ```
 
 > The image sets `HERMES_HOME=/opt/data`, so `~/.hermes` must mount there
@@ -172,10 +172,10 @@ Prerequisites for a new agent:
    `protocolVersion`).
 3. Allow the model on **both** the key and its team, or calls fail with
    `403 key_model_access_denied` / `team_model_access_denied`:
-   `models: ["muse-spark-1.1", "a2a/<agent-name>"]`.
+   `models: ["muse-ember-1.1", "a2a/<agent-name>"]`.
 
 Demo agent (`demo-a2a-agent/`, stdlib-only Python A2A 0.3 server answering
-via `muse-spark-1.1`):
+via `muse-ember-1.1`):
 
 ```powershell
 Copy-Item demo-a2a-agent/.env.example demo-a2a-agent/.env   # fill DEMO_AGENT_API_KEY
@@ -207,7 +207,7 @@ entry. Example: Unsloth Studio's `llama-server` serving
 
 Allow `muse-glimmer-local` on the Hermes key **and** team `agents`
 (`POST /key/update`, `POST /team/update`), restart LiteLLM, then switch per
-session — the default stays `muse-spark-1.1`:
+session — the default stays `muse-ember-1.1`:
 
 ```powershell
 docker compose exec hermes-agent hermes chat -q "..." --provider custom:litellm -m muse-glimmer-local
@@ -217,7 +217,7 @@ docker compose exec hermes-agent hermes chat -q "..." --provider custom:litellm 
 Verified: plain chat and tool calls (terminal tool execution) work through
 this path. Caveats: the local server must be running (Unsloth Studio) and its
 port/key are machine-specific; a 30B IQ2_XXS quant is noticeably weaker at
-long multi-step tool chains than Muse Spark — good for offline/private
+long multi-step tool chains than Muse Ember — good for offline/private
 tasks, keep the cloud model as default for heavy agent work. To make the
 local model the default instead, set `model.default: muse-glimmer-local` in
 `~/.hermes/config.yaml`.

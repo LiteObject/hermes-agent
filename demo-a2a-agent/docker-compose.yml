@@ -14,7 +14,7 @@ services:
       - AGENT_NAME=echo-agent
       - AGENT_URL=http://demo-a2a-agent:10001
       - LITELLM_BASE=http://litellm:4000
-      - DEMO_AGENT_MODEL=muse-spark-1.1
+      - DEMO_AGENT_MODEL=muse-ember-1.1
     networks:
       - litellm_default
 
